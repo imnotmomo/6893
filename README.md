@@ -1,14 +1,36 @@
 # AI Technology Radar
 
-We are building a data spine that connects arXiv, GitHub, and PyPI signals to study sustained growth in AI tools. The forecasting target is Python package download activity, which is a proxy for demand rather than a count of users.
+Which AI Python tools will see sustained growth in package downloads? We compare forecasts for 30 tools using download history, request mix, and signals from research and software development. PyPI downloads include automated requests, so they measure package demand rather than individual users.
 
-## Cluster setup
+[Live dashboard](https://6893.imfinethanku.me/) · [Presentation slides](Slides.pdf) · [Video walkthrough](https://youtu.be/NLIRGelosUo) · [Report (repository copy)](AI_Technology_Radar__Forecasting_Sustained_Adoption_of_AI_Python_Tools_from_Cross_Source_Signals.pdf)
 
-Our Spark cluster runs on three Oracle Cloud VMs. **c0** (2 OCPUs, 12 GB RAM) hosts the master, driver, main worker, persistent DuckDB database, and private dashboard. **c1** and **c2** (1 GB RAM each) are small workers for distributed demos; normal study jobs run on c0.
+## Forecast and findings
 
-The repository's `duckdb/` folder contains setup, query, and verification scripts. Runtime data lives on c0. See the [connection guide](connection_guide.md) for SSH and dashboard access.
+For each tool, we compare median weekly downloads over eight past weeks with the median over eight future weeks, leaving a one-week gap. The regression target is the difference between the two log1p medians. Mean absolute error (MAE) is measured on this log scale. The separate sustained-growth label requires at least six future weeks above 110% of the historical median.
 
-## Data and collection
+We selected models using mature 2025 labels. The exploratory 2026 evaluation covers 990 tool-weeks. In the eight-model comparison, adding request mix (including Python versions, operating systems and installers) reduced CatBoost MAE from **0.112 to 0.104**. Its top-five precision for sustained growth was **77.6%**. Adding research and developer signals increased its MAE by 0.0032.
+
+With five tools held out at a time, CatBoost achieved 0.109 MAE versus 0.116 for HistGB. Only seven tools had verified pre-2023 history. Including older history raised MAE to 0.106.
+
+The **live forecast uses HistGB with request mix**. Check the issuance date on Radar before interpreting the rankings. Slides 6–10 document the experimental results. Reproducing Table V requires the November 15 study code, input snapshot and run configuration. The earlier study guide and checked-in baseline metrics alone do not reproduce that comparison.
+
+## Deployment
+
+- **c0** runs collection, DuckDB, the Spark master, driver and one worker, model jobs and snapshot publication.
+- **c1** runs the second Spark worker. In the November 24 validation, the workers processed 42,690 daily rows. After excluding 60 rows outside the reference weeks, all 6,090 weekly rows matched the reference for downloads, observed GitHub events and releases.
+- **c2** serves the public Streamlit dashboard behind Nginx. The scheduled publisher on c0 sends validated snapshots to c2. The dashboard retains the last verified release if an update fails.
+
+The deployed pages are Radar, Tool explorer, Research evidence, Methods lab, Evaluation, Data spine and Monitoring. See the [deployed source and offline tests](deployed/README.md) for the production entry point and its required modules. The original standalone viewer remains available in [dashboard](dashboard/).
+
+## Offline budget checks
+
+Run from the repository root with Python 3. The tests use synthetic query receipts and require no cloud credentials. The standalone verifier checks completed CTE jobs for SELECT evidence. The earlier weekly builder in this checkout still uses its original conservative reservation sum.
+
+```sh
+python3 -m unittest discover -s pipeline -p 'tests_budget_evidence.py'
+```
+
+## November 2 baseline and collection notes
 
 The registry maps **30 AI tools** to their PyPI distributions and GitHub repositories. Collection covers January 2023 through completed available dates in 2026. See the [tool registry](config/tools.study.json) for package names and repository mappings.
 
